@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sales performance dashboard</title>
+<style>
+:root{--bg:#eaf0f3;--ink:#12303f;--card:#fff;--teal:#0f766e;--mute:#5b7280}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1a21;--ink:#e6eef2;--card:#16262f;--mute:#93a8b3}}
+body{margin:0;font-family:system-ui,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#12303f;color:#fff;padding:14px 24px}header small{color:#7fd6cc;letter-spacing:.1em}
+main{padding:16px 24px;max-width:1100px;margin:auto}
+.f{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px;font-size:13px}
+select,button{padding:4px 8px;font-size:13px}button{background:var(--teal);color:#fff;border:0;border-radius:4px}
+.k{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.c{background:var(--card);border-radius:8px;padding:12px}.k .c b{display:block;font-size:22px}
+.k .c:first-child{background:var(--teal);color:#fff}.k span{font-size:11px;opacity:.8}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:10px}
+.r{display:flex;justify-content:space-between;font-size:12px;padding:3px 6px;margin:2px 0;position:relative;cursor:default}
+.r i{position:absolute;left:0;top:0;bottom:0;background:#d7e6fb;opacity:.7;z-index:0;border-left:3px solid #4a7bc0}
+.r em{position:relative;z-index:1;font-style:normal}h3{margin:0 0 8px;font-size:14px}
+.foot{font-size:11px;color:var(--mute);margin-top:10px}svg{width:100%;height:auto}
+</style></head><body>
+<header><small>SUPERSTORE / US RETAIL</small><h2 style="margin:4px 0">Sales performance</h2></header>
+<main>
+<div class="f">Region <select id="region"></select> Category <select id="category"></select>
+Segment <select id="segment"></select> Year <select id="year"></select><button id="reset">Reset filters</button></div>
+<div class="k" id="kpi"></div>
+<div class="g"><div class="c"><h3>Monthly sales (USD, hover for values)</h3><div id="line"></div></div>
+<div class="c"><h3>Top 10 products by sales</h3><div id="top"></div></div>
+<div class="c"><h3 id="gt">Regional sales (click a region)</h3><div id="geo"></div></div></div>
+<p class="foot" id="share"></p><p class="foot">Source: Rohit Sahoo, Superstore Sales Dataset, Kaggle / train.csv. Values in USD.</p>
+</main>
+<script>
+const R=DATA_HERE;/* 0 row_id,1 order,2 customer,3 segment,4 date,5 month,6 region,7 state,8 city,9 category,10 sub,11 product,12 amount4 */
+const $=id=>document.getElementById(id),F={region:6,category:9,segment:3,year:4};
+const fmt=n=>'$'+Math.round(n).toLocaleString('en-US'),uniq=i=>[...new Set(R.map(r=>i==4?r[4].slice(0,4):r[i]))].sort();
+for(const k in F){const s=$(k);s.innerHTML='<option>All</option>'+uniq(F[k]).map(v=>`<option>${v}</option>`).join('');s.onchange=draw}
+$('reset').onclick=()=>{for(const k in F)$(k).value='All';draw()};
+const sumBy=(rows,i)=>{const m={};rows.forEach(r=>m[r[i]]=(m[r[i]]||0)+r[12]/1e4);return Object.entries(m).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1))};
+const bars=(e,max,h=`<div class="r">`)=>e.map(([n,v])=>`<div class="r" data-n="${n}"><i style="width:${v/max*100}%"></i><em>${n}</em><em>${fmt(v)}</em></div>`).join('');
+function draw(){
+ const v=k=>$(k).value,rows=R.filter(r=>['region','category','segment'].every(k=>v(k)=='All'||r[F[k]]==v(k))&&(v('year')=='All'||r[4].slice(0,4)==v('year')));
+ const tot=rows.reduce((a,r)=>a+r[12],0)/1e4,ord=new Set(rows.map(r=>r[1])).size,cus=new Set(rows.map(r=>r[2])).size;
+ $('kpi').innerHTML=[['Total sales',fmt(tot)],['Orders',ord.toLocaleString()],['Customers',cus.toLocaleString()],['Avg. order value',fmt(ord?tot/ord:0)],['Sales lines',rows.length.toLocaleString()]].map(([a,b])=>`<div class="c"><span>${a}</span><b>${b}</b></div>`).join('');
+ const mo=sumBy(rows,5).sort((a,b)=>a[0]<b[0]?-1:1),mx=Math.max(1,...mo.map(m=>m[1])),W=600,H=180;
+ $('line').innerHTML=mo.length?`<svg viewBox="0 0 ${W} ${H}"><polyline fill="none" stroke="#0f766e" stroke-width="2" points="${mo.map((m,i)=>(i*(W-20)/Math.max(1,mo.length-1)+10)+','+(H-15-m[1]/mx*(H-30))).join(' ')}"/>${mo.map((m,i)=>`<circle cx="${i*(W-20)/Math.max(1,mo.length-1)+10}" cy="${H-15-m[1]/mx*(H-30)}" r="3" fill="#0f766e"><title>${m[0]}: ${fmt(m[1])}</title></circle>`).join('')}</svg>`:'No data';
+ const top=sumBy(rows,11).slice(0,10);$('top').innerHTML=bars(top,top.length?top[0][1]:1);
+ const reg=v('region')!='All',geo=sumBy(rows,reg?7:6).slice(0,reg?10:4);
+ $('gt').textContent=reg?'Leading states - '+v('region'):'Regional sales (click a region)';
+ $('geo').innerHTML=bars(geo,geo.length?geo[0][1]:1);
+ if(!reg)document.querySelectorAll('#geo .r').forEach(d=>{d.style.cursor='pointer';d.onclick=()=>{$('region').value=d.dataset.n;draw()}});
+ $('share').textContent=`Selected sales represent ${(tot/(R.reduce((a,r)=>a+r[12],0)/1e4)*100).toFixed(1)}% of all sales.`;
+}
+draw();
+</script></body></html>
